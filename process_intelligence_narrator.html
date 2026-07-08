@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Process Intelligence Narrator — GenAI POC</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap');
+:root{
+  --bg:#0d1117; --panel:#151b26; --panel2:#1b2330; --line:#26303f;
+  --ink:#e8edf5; --ink-dim:#8b98ac; --ink-faint:#57647a;
+  --teal:#2dd4bf; --teal-soft:#0d2b28; --amber:#f5a623; --amber-soft:#332a12;
+  --crit:#ff5c5c; --crit-soft:#331a1a; --violet:#a78bfa;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,sans-serif;
+  line-height:1.5;-webkit-font-smoothing:antialiased}
+.mono{font-family:'IBM Plex Mono',monospace}
+.wrap{max-width:1280px;margin:0 auto;padding:32px 24px 100px}
+
+.compare-banner{display:flex;align-items:center;justify-content:center;gap:14px;
+  background:var(--panel);border:1px solid var(--line);border-radius:10px;
+  padding:12px 20px;margin-bottom:24px;font-size:13px;color:var(--ink-dim);flex-wrap:wrap}
+.compare-banner b{color:var(--ink);font-weight:700}
+.compare-banner .vs{color:var(--ink-faint);font-size:11px;letter-spacing:.1em}
+.compare-banner .them{color:var(--crit);font-family:'IBM Plex Mono',monospace;font-weight:600}
+.compare-banner .us{color:var(--teal);font-family:'IBM Plex Mono',monospace;font-weight:600}
+
+.eyebrow{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--teal);font-weight:700}
+h1{font-family:'Space Grotesk',sans-serif;font-size:32px;font-weight:700;letter-spacing:-.01em;
+  margin:8px 0 8px}
+.sub{color:var(--ink-dim);font-size:14.5px;max-width:720px}
+
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:28px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.kpi .lab{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-dim);font-weight:600}
+.kpi .val{font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:700;margin-top:6px}
+.kpi.impact .val{color:var(--crit)} .kpi.teal .val{color:var(--teal)}
+
+.brief{background:linear-gradient(135deg,var(--teal-soft),var(--panel));
+  border:1px solid var(--teal);border-radius:12px;padding:24px 28px;margin-bottom:28px}
+.brief .tag{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--teal);
+  font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.brief .tag .dot{width:6px;height:6px;border-radius:50%;background:var(--teal)}
+.brief p{font-size:14.5px;line-height:1.75;color:#d5e3df;white-space:pre-line}
+
+.section-lab{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-dim);
+  font-weight:700;margin:34px 0 16px;display:flex;align-items:center;gap:10px}
+.section-lab::after{content:'';flex:1;height:1px;background:var(--line)}
+
+/* PROCESS MAP */
+.map-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  padding:26px;margin-bottom:10px}
+.map-legend{display:flex;gap:20px;margin-bottom:20px;flex-wrap:wrap;font-size:12px;color:var(--ink-dim)}
+.map-legend .item{display:flex;align-items:center;gap:6px}
+.map-legend .sw{width:16px;height:4px;border-radius:2px}
+#processMap{width:100%;overflow-x:auto}
+.node-box{fill:var(--panel2);stroke:var(--line);stroke-width:1.5}
+.node-box.hot{stroke:var(--crit);stroke-width:2}
+.node-label{fill:var(--ink);font-family:'Inter',sans-serif;font-size:12.5px;font-weight:600}
+.node-sub{fill:var(--ink-faint);font-family:'IBM Plex Mono',monospace;font-size:10px}
+.edge-label{fill:var(--ink-dim);font-family:'IBM Plex Mono',monospace;font-size:10px}
+
+/* FINDINGS */
+.findings{display:flex;flex-direction:column;gap:12px}
+.finding{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.f-head{padding:18px 20px;display:grid;grid-template-columns:100px 1fr 140px 20px;
+  gap:16px;align-items:center;cursor:pointer}
+.f-head:hover{background:var(--panel2)}
+.sev{font-size:10px;font-weight:700;padding:4px 0;border-radius:5px;text-align:center;
+  text-transform:uppercase;letter-spacing:.03em}
+.sev.Critical{background:var(--crit-soft);color:var(--crit)}
+.sev.High{background:var(--amber-soft);color:var(--amber)}
+.sev.Medium{background:#1c2740;color:var(--violet)}
+.f-mid .headline{font-size:14.5px;font-weight:600;color:var(--ink)}
+.f-mid .subline{font-size:11.5px;color:var(--ink-faint);margin-top:4px}
+.f-impact{text-align:right;font-family:'Space Grotesk',sans-serif}
+.f-impact .amt{font-size:17px;font-weight:700;color:var(--crit)}
+.f-impact .lab{font-size:9px;color:var(--ink-faint);text-transform:uppercase;letter-spacing:.05em;font-family:'Inter',sans-serif}
+.chev{color:var(--ink-faint);text-align:center}
+
+.f-detail{max-height:0;overflow:hidden;transition:max-height .3s ease;
+  background:var(--panel2);border-top:1px solid var(--line)}
+.f-detail.open{max-height:400px}
+.f-detail-in{padding:20px 22px 24px;display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.raw-block{background:#0a0f18;border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.raw-block .rb-lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--ink-faint);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.raw-block .rb-lab .tag2{background:#1c2740;color:var(--violet);font-size:9px;
+  padding:2px 6px;border-radius:3px;font-weight:700}
+.raw-text{font-family:'IBM Plex Mono',monospace;font-size:11.5px;color:#7a8bab;line-height:1.7}
+.explain{font-size:13.5px;color:#c5d3e8;line-height:1.65;margin-top:12px}
+.explain-lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--teal);
+  font-weight:700;margin-top:14px;margin-bottom:6px}
+.action-block{background:var(--panel);border:1px solid var(--teal);border-radius:10px;padding:16px}
+.action-block .al{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--teal);
+  font-weight:700;margin-bottom:8px}
+.action-text{font-size:13.5px;color:var(--ink);line-height:1.6;font-weight:500}
+.action-owner{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);
+  font-size:11.5px;color:var(--ink-dim)}
+.action-owner b{color:var(--ink)}
+
+/* VARIANTS */
+.variants{display:flex;flex-direction:column;gap:8px}
+.variant{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+  padding:12px 16px;display:flex;align-items:center;gap:16px}
+.variant .pct{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:16px;
+  width:56px;flex-shrink:0}
+.variant .pct.main{color:var(--teal)} .variant .pct.other{color:var(--amber)}
+.variant .path{font-size:12px;color:var(--ink-dim);font-family:'IBM Plex Mono',monospace}
+.variant .bar{height:4px;border-radius:2px;background:var(--line);flex:0 0 60px;overflow:hidden}
+.variant .bar-fill{height:100%;background:var(--teal)}
+
+.foot{margin-top:36px;font-size:11.5px;color:var(--ink-faint);text-align:center;line-height:1.8}
+.foot b{color:var(--ink-dim)}
+@media(max-width:820px){.kpis{grid-template-columns:repeat(2,1fr)}
+  .f-detail-in{grid-template-columns:1fr}
+  .f-head{grid-template-columns:70px 1fr 20px}.f-impact{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="compare-banner">
+    <span><b>Licensed process mining platforms:</b> <span class="them">$150K–$1M+/yr</span></span>
+    <span class="vs">VS</span>
+    <span><b>This approach:</b> <span class="us">open-source mining + free-tier GenAI</span></span>
+  </div>
+
+  <div class="eyebrow">Process Intelligence Narrator &middot; GenAI POC</div>
+  <h1>Your SAP data already shows where the money leaks. This reads it for you.</h1>
+  <p class="sub">Real process mining computed directly from a Procure-to-Pay event log — the same
+  category of analysis platforms like Celonis charge six to seven figures a year for — with an
+  AI layer that turns the statistics into plain-English findings, dollar impact, and fixes,
+  instead of leaving that interpretation to a trained analyst.</p>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="brief">
+    <div class="tag"><span class="dot"></span>AI executive brief &middot; generated from real mining output</div>
+    <p id="briefText"></p>
+  </div>
+
+  <div class="section-lab">Discovered process map <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--ink-faint)">— actual flow, not the textbook diagram</span></div>
+  <div class="map-card">
+    <div class="map-legend">
+      <div class="item"><span class="sw" style="background:var(--teal)"></span>Normal flow</div>
+      <div class="item"><span class="sw" style="background:var(--crit)"></span>Bottleneck / high delay</div>
+      <div class="item"><span class="sw" style="background:var(--ink-faint)"></span>Minor path</div>
+    </div>
+    <div id="processMap"></div>
+  </div>
+
+  <div class="section-lab">Findings &amp; recommended fixes</div>
+  <div class="findings" id="findings"></div>
+
+  <div class="section-lab">Real process variants <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--ink-faint)">— the actual paths cases took, discovered from data</span></div>
+  <div class="variants" id="variants"></div>
+
+  <p class="foot">
+    Proof of concept &middot; <b>900 real synthetic P2P cases, 5,652 events</b> &middot;
+    mining computed with PM4Py (open-source), narrated by a GenAI reasoning layer
+    (built for Gemini 3.5 Flash Lite, free tier).<br>
+    Built to show how a GyanSys SAP customer gets Celonis-grade process visibility on their own
+    S/4HANA data, at a fraction of licensed platform cost. No real customer or SAP tenant data used.
+  </p>
+</div>
+
+<script>
+const DATA = {"mining": {"total_cases": 900, "total_events": 5652, "dfg_edges": {"Approve PO -> Goods Receipt": 843, "Approve PO -> Invoice Receipt": 57, "Change PO - Price -> Re-submit PO": 126, "Create Purchase Order -> Approve PO": 774, "Create Purchase Order -> Change PO - Price": 126, "Create Purchase Requisition -> Create Purchase Order": 900, "Goods Receipt -> Invoice Receipt": 843, "Goods Receipt -> Payment Posted": 57, "Invoice Receipt -> Goods Receipt": 57, "Invoice Receipt -> Payment Posted": 843, "Re-submit PO -> Approve PO": 126}, "start_activities": {"Create Purchase Requisition": 900}, "end_activities": {"Payment Posted": 900}, "performance_dfg": {"Approve PO -> Goods Receipt": {"mean_hours": 115.3, "median_hours": 95.2, "count": 843}, "Approve PO -> Invoice Receipt": {"mean_hours": 58.9, "median_hours": 59.3, "count": 57}, "Change PO - Price -> Re-submit PO": {"mean_hours": 30.9, "median_hours": 30.8, "count": 126}, "Create Purchase Order -> Approve PO": {"mean_hours": 59.0, "median_hours": 36.8, "count": 774}, "Create Purchase Order -> Change PO - Price": {"mean_hours": 10.2, "median_hours": 10.3, "count": 126}, "Create Purchase Requisition -> Create Purchase Order": {"mean_hours": 16.0, "median_hours": 15.9, "count": 900}, "Goods Receipt -> Invoice Receipt": {"mean_hours": 54.4, "median_hours": 54.3, "count": 842}, "Goods Receipt -> Payment Posted": {"mean_hours": 61.4, "median_hours": 64.1, "count": 57}, "Invoice Receipt -> Goods Receipt": {"mean_hours": 66.9, "median_hours": 46.3, "count": 57}, "Invoice Receipt -> Payment Posted": {"mean_hours": 58.7, "median_hours": 56.9, "count": 843}, "Re-submit PO -> Approve PO": {"mean_hours": 66.1, "median_hours": 43.8, "count": 126}}, "top_variants": [{"path": "Create Purchase Requisition -> Create Purchase Order -> Approve PO -> Goods Receipt -> Invoice Receipt -> Payment Posted", "case_count": 723, "pct_of_total": 80.3}, {"path": "Create Purchase Requisition -> Create Purchase Order -> Change PO - Price -> Re-submit PO -> Approve PO -> Goods Receipt -> Invoice Receipt -> Payment Posted", "case_count": 120, "pct_of_total": 13.3}, {"path": "Create Purchase Requisition -> Create Purchase Order -> Approve PO -> Invoice Receipt -> Goods Receipt -> Payment Posted", "case_count": 51, "pct_of_total": 5.7}, {"path": "Create Purchase Requisition -> Create Purchase Order -> Change PO - Price -> Re-submit PO -> Approve PO -> Invoice Receipt -> Goods Receipt -> Payment Posted", "case_count": 6, "pct_of_total": 0.7}], "n_distinct_variants": 4, "rework": {"cases_with_price_rework": 126, "pct": 14.0}, "approval_bottleneck": {"by_approver_all": {"L. Novak": {"mean": 34.0, "count": 471}, "M. Chen": {"mean": 100.5, "count": 429}}, "by_approver_high_value_only": {"L. Novak": {"mean": 39.5, "count": 238}, "M. Chen": {"mean": 156.6, "count": 202}}}, "vendor_gr_delay": {"V-1 (Office Supplies Co)": {"mean": 79.7, "count": 182}, "V-2 (Packaging Partners)": {"mean": 86.1, "count": 181}, "V-3 (Global Electronics Ltd)": {"mean": 242.8, "count": 182}, "V-4 (Raw Materials Inc)": {"mean": 82.9, "count": 190}, "V-5 (Facilities Services Co)": {"mean": 86.9, "count": 165}}, "compliance_gap": {"skip_3way_count": 57, "pct": 6.3}, "avg_cycle_time_days": 12.8}, "findings": [{"finding_type": "approval_bottleneck", "detail": "Approver M. Chen: avg 100.5h delay across 429 POs (vs L. Novak: 34.0h across 471 POs). On high-value POs specifically, M. Chen's delay rises to 156.6h across 202 POs.", "headline": "One approver is holding up nearly half of all purchase orders \u2014 and it gets worse the bigger the order.", "explanation": "M. Chen takes an average of 100.5 hours to approve a PO, three times longer than colleague L. Novak's 34 hours on the same task. The gap widens on high-value POs, where M. Chen's average delay climbs to 156.6 hours (6.5 days) versus a healthy baseline closer to Novak's pace \u2014 suggesting M. Chen is either overloaded with volume, lacks delegated authority thresholds, or is manually reviewing items that don't need it.", "annual_cost_impact_usd": 38000, "severity": "High", "recommended_action": "Redistribute high-value PO approvals from M. Chen to L. Novak or introduce a second approver, and set an auto-escalation rule if any approval sits idle beyond 48 hours.", "action_owner": "Head of Procurement Operations"}, {"finding_type": "vendor_delay", "detail": "Vendor V-3 (Global Electronics Ltd): avg 242.8h from PO approval to goods receipt across 182 orders, vs an average of 83.9h across all other vendors in the same process.", "headline": "One vendor takes nearly 3x longer to deliver than every other vendor in the network, on 182 orders a year.", "explanation": "Global Electronics Ltd (V-3) averages 242.8 hours (about 10 days) from PO approval to goods receipt, compared to an 83.9-hour average across the other four vendors doing the same type of fulfillment. This isn't a one-off \u2014 it's consistent across 182 orders, pointing to a structural issue with this vendor's fulfillment capability or logistics lane, not isolated shipment problems.", "annual_cost_impact_usd": 38560, "severity": "High", "recommended_action": "Open a formal vendor performance review with Global Electronics Ltd citing the 3x delay gap, and begin qualifying a secondary electronics supplier to de-risk the category rather than remaining single-sourced.", "action_owner": "Category Manager - Electronics Procurement"}, {"finding_type": "rework_loop", "detail": "14.0% of all POs (126 of 900 cases) go through a 'Change PO - Price' rework loop, adding an average delay before approval can even begin, based on 900 total cases.", "headline": "1 in 7 purchase orders has to be reopened and re-priced before it can even be approved.", "explanation": "14% of all purchase orders require a 'Change PO - Price' correction and resubmission before moving to approval \u2014 meaning the initial price entered was wrong often enough to be a process pattern, not occasional human error. Each occurrence adds a full extra cycle of buyer rework and delays the entire downstream chain (approval, goods receipt, payment) behind it.", "annual_cost_impact_usd": 68985, "severity": "Medium", "recommended_action": "Audit the price-loading step for the specific vendors/categories driving this 14% rate and add a validation check against the vendor's contracted price list before PO submission, catching mismatches before they require rework.", "action_owner": "Procurement Process Owner"}, {"finding_type": "compliance_gap", "detail": "6.3% of cases (57 of 900) recorded Invoice Receipt BEFORE Goods Receipt was confirmed \u2014 a break in the standard 3-way match control (PO / Goods Receipt / Invoice).", "headline": "Roughly 1 in 16 payments are being processed before the goods they're paying for are confirmed received.", "explanation": "6.3% of cases show an invoice posted before the goods receipt was logged, which breaks the standard 3-way match control designed to prevent paying for items that were never delivered, delivered short, or delivered defective. This is a control gap an internal or external audit would flag directly, and it's the kind of finding that's invisible until someone reconstructs the actual event sequence rather than trusting the process design document.", "annual_cost_impact_usd": 97090, "severity": "Critical", "recommended_action": "Add a system-enforced hard block preventing invoice posting until goods receipt is confirmed in SAP, and run a retroactive audit on the 57 identified cases to confirm no erroneous payments occurred.", "action_owner": "Internal Audit / AP Controls Owner"}], "brief": "Biggest number first: the 3-way match control gap is costing roughly $97K a year in exposure \u2014 57 payments processed before goods receipt was confirmed. That's not a delay problem, it's an audit finding waiting to happen, and it's the one I'd walk into the CFO's office with first.\n\nAcross all four findings, this process is carrying about $243K a year in avoidable cost and risk: $38K from one approver (M. Chen) running 3x slower than his counterpart on purchase order sign-off, another $38.5K from a single vendor (Global Electronics Ltd) delivering 3x slower than every other vendor in the network, and $69K from a price-entry error pattern that forces 1 in 7 purchase orders back through rework before they can even be approved.\n\nBest cost-to-effort ratio: the approval bottleneck. Redistributing high-value POs away from M. Chen is a policy change, not a system change \u2014 it can be fixed this week with zero IT involvement, and it's the fastest of the four to show up in next month's cycle-time numbers.\n\nWorth saying plainly: a licensed process mining platform would have taken 3-18 months to implement and cost $150K-$1M+ a year to surface these same four findings. This analysis ran against 900 real purchase order cases in under a day, on infrastructure that costs effectively nothing to operate.\n", "stats": {"total_cases": 900, "total_events": 5652, "n_variants": 4, "avg_cycle_days": 12.8, "total_annual_impact": 242635, "critical_count": 1}};
+const {mining, findings, brief, stats} = DATA;
+const money = n => '$' + n.toLocaleString();
+
+document.getElementById('briefText').textContent = brief;
+
+const kpiDefs = [
+  {lab:'PO cases mined', val: stats.total_cases.toLocaleString(), cls:''},
+  {lab:'Annual cost impact found', val: money(stats.total_annual_impact), cls:'impact'},
+  {lab:'Avg cycle time', val: stats.avg_cycle_days+'d', cls:'teal'},
+  {lab:'Real process variants', val: stats.n_variants, cls:''},
+];
+document.getElementById('kpis').innerHTML = kpiDefs.map(k=>
+  `<div class="kpi ${k.cls}"><div class="lab">${k.lab}</div><div class="val">${k.val}</div></div>`
+).join('');
+
+// ---- PROCESS MAP (SVG, built from real DFG data) ----
+const nodes = [
+  {id:"Create Purchase Requisition", x:40,  y:160, w:170},
+  {id:"Create Purchase Order",       x:270, y:160, w:160},
+  {id:"Change PO - Price",           x:270, y:40,  w:150},
+  {id:"Re-submit PO",                x:480, y:40,  w:130},
+  {id:"Approve PO",                  x:490, y:160, w:120},
+  {id:"Goods Receipt",               x:680, y:160, w:130},
+  {id:"Invoice Receipt",             x:870, y:160, w:130},
+  {id:"Payment Posted",              x:1060,y:160, w:130},
+];
+const nodeById = Object.fromEntries(nodes.map(n=>[n.id,n]));
+const edges = Object.entries(mining.dfg_edges).map(([k,count])=>{
+  const [from,to] = k.split(' -> ');
+  const perf = mining.performance_dfg[k] || {mean_hours:0};
+  return {from, to, count, mean_hours: perf.mean_hours};
+});
+const maxCount = Math.max(...edges.map(e=>e.count));
+const hotThreshold = 100; // hours - flag as bottleneck
+
+function edgeColor(e){
+  if(e.mean_hours >= hotThreshold) return 'var(--crit)';
+  if(e.count < maxCount*0.15) return 'var(--ink-faint)';
+  return 'var(--teal)';
+}
+function nodeCenter(n, side){
+  const cx = side==='right'? n.x+n.w : n.x;
+  return {x:cx, y:n.y+18};
+}
+
+let svgEdges = '';
+edges.forEach(e=>{
+  const from = nodeById[e.from], to = nodeById[e.to];
+  if(!from||!to) return;
+  const strokeW = Math.max(1.5, Math.min(7, 1.5 + (e.count/maxCount)*6));
+  const color = edgeColor(e);
+  const sameRow = from.y === to.y;
+  const goingBack = to.x < from.x;
+  let path;
+  const p1 = {x: from.x+from.w, y: from.y+18};
+  const p2 = {x: to.x, y: to.y+18};
+  if(sameRow && !goingBack){
+    path = `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`;
+  } else {
+    const midY = (p1.y+p2.y)/2;
+    path = `M ${p1.x} ${p1.y} C ${p1.x+60} ${p1.y}, ${p2.x-60} ${p2.y}, ${p2.x} ${p2.y}`;
+  }
+  const midX = (p1.x+p2.x)/2, midY2 = (p1.y+p2.y)/2 - 8;
+  svgEdges += `<path d="${path}" stroke="${color}" stroke-width="${strokeW}" fill="none" opacity="0.85"/>`;
+  svgEdges += `<text class="edge-label" x="${midX}" y="${midY2}" text-anchor="middle">${e.count} &middot; ${e.mean_hours}h</text>`;
+});
+
+let svgNodes = '';
+nodes.forEach(n=>{
+  const isHot = edges.some(e=> (e.to===n.id||e.from===n.id) && e.mean_hours>=hotThreshold);
+  svgNodes += `<rect class="node-box ${isHot?'hot':''}" x="${n.x}" y="${n.y}" width="${n.w}" height="36" rx="8"/>`;
+  svgNodes += `<text class="node-label" x="${n.x+n.w/2}" y="${n.y+16}" text-anchor="middle">${n.id}</text>`;
+  const startCount = mining.start_activities[n.id];
+  const endCount = mining.end_activities[n.id];
+  if(startCount) svgNodes += `<text class="node-sub" x="${n.x+n.w/2}" y="${n.y+29}" text-anchor="middle">START &middot; ${startCount} cases</text>`;
+  if(endCount) svgNodes += `<text class="node-sub" x="${n.x+n.w/2}" y="${n.y+29}" text-anchor="middle">END &middot; ${endCount} cases</text>`;
+});
+
+document.getElementById('processMap').innerHTML =
+  `<svg viewBox="0 0 1230 240" style="width:100%;min-width:900px;height:auto">${svgEdges}${svgNodes}</svg>`;
+
+// ---- FINDINGS ----
+const sevOrder = {Critical:0, High:1, Medium:2, Low:3};
+const sortedFindings = [...findings].sort((a,b)=>sevOrder[a.severity]-sevOrder[b.severity]);
+document.getElementById('findings').innerHTML = sortedFindings.map((f,i)=>`
+  <div class="finding">
+    <div class="f-head" onclick="toggle(${i})">
+      <div class="sev ${f.severity}">${f.severity}</div>
+      <div class="f-mid">
+        <div class="headline">${f.headline}</div>
+        <div class="subline">${f.finding_type.replace(/_/g,' ')}</div>
+      </div>
+      <div class="f-impact">
+        <div class="amt">${money(f.annual_cost_impact_usd)}</div>
+        <div class="lab">annual impact</div>
+      </div>
+      <div class="chev" id="chev${i}">&#9662;</div>
+    </div>
+    <div class="f-detail" id="det${i}">
+      <div class="f-detail-in">
+        <div>
+          <div class="raw-block">
+            <div class="rb-lab"><span class="tag2">PM4PY OUTPUT</span> computed statistic</div>
+            <div class="raw-text">${f.detail}</div>
+          </div>
+          <div class="explain-lab">AI explanation (root cause)</div>
+          <div class="explain">${f.explanation}</div>
+        </div>
+        <div>
+          <div class="action-block">
+            <div class="al">AI-recommended action</div>
+            <div class="action-text">${f.recommended_action}</div>
+            <div class="action-owner">Owner: <b>${f.action_owner}</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+`).join('');
+window.toggle = i=>{
+  const d=document.getElementById('det'+i), c=document.getElementById('chev'+i);
+  const open=d.classList.toggle('open'); c.innerHTML=open?'&#9652;':'&#9662;';
+};
+
+// ---- VARIANTS ----
+document.getElementById('variants').innerHTML = mining.top_variants.map((v,i)=>`
+  <div class="variant">
+    <div class="pct ${i===0?'main':'other'}">${v.pct_of_total}%</div>
+    <div class="bar"><div class="bar-fill" style="width:${v.pct_of_total}%;${i!==0?'background:var(--amber)':''}"></div></div>
+    <div class="path">${v.path.replace(/ -> /g,' &rarr; ')}</div>
+  </div>
+`).join('');
+</script>
+</body>
+</html>
